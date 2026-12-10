@@ -1,0 +1,28 @@
+{
+  "name": "kanjikatch-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Learner-model engine for KanjiKatch: an MCP server that keeps track of what you know.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "pack:ja": "node src/packs/ja/build.ts",
+    "start": "node src/bin/http.ts",
+    "stdio": "node src/bin/stdio.ts",
+    "import:legacy": "node src/bin/import-legacy.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-reporter=spec \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "lindera-wasm-unidic-nodejs": "2.3.4",
+    "ts-fsrs": "^6.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "typescript": "^5.9.0"
+  }
+}

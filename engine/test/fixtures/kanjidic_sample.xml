@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kanjidic2>
+<character>
+<literal>握</literal>
+<misc>
+<grade>8</grade>
+<stroke_count>12</stroke_count>
+<freq>1003</freq>
+<jlpt>1</jlpt>
+</misc>
+<reading_meaning>
+<rmgroup>
+<reading r_type="pinyin">wo4</reading>
+<reading r_type="ja_on">アク</reading>
+<reading r_type="ja_kun">にぎ.る</reading>
+<meaning>grip</meaning>
+<meaning>hold</meaning>
+<meaning m_lang="fr">saisir</meaning>
+</rmgroup>
+</reading_meaning>
+</character>
+</kanjidic2>

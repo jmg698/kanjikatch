@@ -1,5 +1,10 @@
 # KanjiKatch - Japanese Learning App
 
+> **Where this is going:** KanjiKatch is being rebuilt as an open-source learner
+> record that a chat tutor (Claude, ChatGPT) reaches over MCP. The design is in
+> [VISION.md](VISION.md) and the first step is in [engine/](engine/README.md).
+> The rest of this README describes the original web app, which still works.
+
 A mobile-friendly web app for Japanese learners. Photograph handwritten notes or printed learning material, AI extracts kanji/vocabulary/sentences, stores in personal knowledge base, and generates review exercises.
 
 ## Tech Stack
