@@ -58,7 +58,7 @@ test("connections lists signed-in apps and disconnects them", async () => {
     await auth.clientsStore.registerClient!(client);
     let html = "";
     const page = { status: () => page, set: () => page, send: (h: string) => void (html = h) } as unknown as Response;
-    await auth.authorize(client, { codeChallenge: "c", redirectUri: redirect, state: "s" }, page);
+    await auth.authorize(client, { codeChallenge: "c".repeat(43), redirectUri: redirect, state: "s" }, page);
     const decision = auth.decide({ request: /name="request" value="([^"]+)"/.exec(html)![1], password: "correct horse battery" });
     assert.ok("redirect" in decision);
     const tokens = await auth.exchangeAuthorizationCode(client, new URL(decision.redirect).searchParams.get("code")!);

@@ -1,7 +1,7 @@
 # KanjiKatch engine. One process, one data directory.
 #
 #   docker build -t kanjikatch .
-#   docker run -p 8787:8787 -v kanjikatch-data:/data \
+#   docker run -p 127.0.0.1:8787:8787 -v kanjikatch-data:/data \
 #     -e KK_PUBLIC_URL=https://your-address -e KK_PASSWORD=... kanjikatch
 FROM node:24-slim
 

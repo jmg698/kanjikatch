@@ -16,7 +16,7 @@ import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middlew
 import { getOAuthProtectedResourceMetadataUrl, mcpAuthRouter } from "@modelcontextprotocol/sdk/server/auth/router.js";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { type OwnerAuth, SCOPES, sendPage } from "./auth.ts";
+import { messagePage, type OwnerAuth, SCOPES, sendPage } from "./auth.ts";
 import type { Learner } from "./learner.ts";
 import { buildServer } from "./tools.ts";
 
@@ -31,13 +31,16 @@ export interface HttpOptions {
   allowNoAuth?: boolean;
   /** How many reverse proxies sit in front (Express "trust proxy"). */
   trustProxy?: number;
-  /** One line per request: time, route, status, duration, and for MCP calls the method and tool. Never content. */
+  /**
+   * One line per request: time, route, status, duration; for MCP calls the method and tool; for sign-in routes
+   * the address it came from. Never content.
+   */
   log?: (line: string) => void;
 }
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
-const LOGGED = new Set(["/mcp", "/authorize", "/consent", "/token", "/register", "/revoke"]);
+const SIGN_IN = new Set(["/authorize", "/consent", "/token", "/register", "/revoke"]);
 
 /**
  * With no token, the only thing between a web page and this server is the
@@ -81,12 +84,15 @@ export function createHttpApp(learner: Learner, opts: HttpOptions): express.Expr
     const log = opts.log;
     app.use((req, res, next) => {
       const started = Date.now();
-      const path = req.path; // read now: routers rewrite it while they handle the request
-      if (!LOGGED.has(path)) return next();
+      // Read now: routers rewrite it while they handle the request. Routes match in any
+      // letter case and with a trailing slash, so the log has to as well.
+      const path = req.path.toLowerCase().replace(/\/+$/, "");
+      if (path !== "/mcp" && !SIGN_IN.has(path)) return next();
       res.on("finish", () => {
         const body = path === "/mcp" ? (req.body as { method?: unknown; params?: { name?: unknown } } | undefined) : undefined;
         const rpc = [body?.method, body?.method === "tools/call" ? body.params?.name : null].filter((x) => typeof x === "string");
-        log([new Date(started).toISOString(), req.method, path, res.statusCode, `${Date.now() - started}ms`, ...rpc, clientOf(req) ?? ""].join(" ").trim());
+        const from = SIGN_IN.has(path) ? `from ${req.ip ?? "unknown"}` : "";
+        log([new Date(started).toISOString(), req.method, path, res.statusCode, `${Date.now() - started}ms`, ...rpc, clientOf(req) ?? "", from].filter((x) => x !== "").join(" "));
       });
       next();
     });
@@ -96,6 +102,24 @@ export function createHttpApp(learner: Learner, opts: HttpOptions): express.Expr
   app.get("/", (_req, res) => void res.type("text/plain").send("KanjiKatch is running. Chat apps connect to /mcp on this address.\n"));
 
   if (oauth) {
+    // What /authorize answers is read by the owner, in a browser. The SDK reports a bad
+    // request by sending the browser to the app's address, or as bare JSON. Apps register
+    // themselves, so that address is unchecked: before the password, nothing sends the
+    // browser anywhere, and every problem is a page here that says what went wrong.
+    app.use("/authorize", (_req, res, next) => {
+      const explain = (status: number, error: unknown, description: unknown) => {
+        const what = [description, error].find((x) => typeof x === "string" && x) ?? "The request was not valid";
+        sendPage(res, status, messagePage("This connection request did not work", `${String(what).slice(0, 300)}. Go back to the app and start connecting again; if it keeps happening, remove this server in the app and add it again.`));
+        return res;
+      };
+      res.redirect = ((...args: unknown[]) => {
+        const target = URL.parse(String(args[args.length - 1]));
+        explain(400, target?.searchParams.get("error"), target?.searchParams.get("error_description"));
+      }) as typeof res.redirect;
+      res.json = ((body?: { error?: unknown; error_description?: unknown }) =>
+        explain(res.statusCode >= 400 ? res.statusCode : 400, body?.error, body?.error_description)) as typeof res.json;
+      next();
+    });
     app.use(
       mcpAuthRouter({
         provider: oauth,
@@ -117,7 +141,7 @@ export function createHttpApp(learner: Learner, opts: HttpOptions): express.Expr
       });
     });
     app.post("/consent", express.urlencoded({ extended: false, limit: "8kb" }), (req, res) => {
-      const decision = oauth.decide((req.body ?? {}) as Record<string, unknown>);
+      const decision = oauth.decide((req.body ?? {}) as Record<string, unknown>, req.ip);
       if ("redirect" in decision) return res.set("Cache-Control", "no-store").redirect(302, decision.redirect);
       sendPage(res, decision.status, decision.html);
     });

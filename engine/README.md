@@ -176,11 +176,47 @@ requirements but has not been tried against ChatGPT itself.
 Any app can ask to connect; only someone with your password can say yes. The
 page leads with where access will be sent (for example `claude.ai` or
 `chatgpt.com`), because that is the one thing an app cannot fake. The name an
-app gives itself is shown too, but treat it as a claim. Approve only when you
-started the connection yourself, a moment ago.
+app gives itself is shown too, labelled as unchecked.
 
-After five wrong passwords a page stops working, and after twenty in fifteen
-minutes every page does.
+Connect only when you started the connection yourself, a moment ago. If a link
+someone sent you opens this page, press Cancel, even when it says `claude.ai`
+or `chatgpt.com`: the link may have been made from *their* account, and your
+password would then connect their chat app to your record. That is the one
+thing the page cannot check for you.
+
+Until the password has been typed, the server never sends your browser to
+another site. Cancel, an expired page and a malformed request all end on a
+page of this server.
+
+Wrong passwords are limited: five per page, twenty per fifteen minutes from one
+address, three hundred per fifteen minutes overall. Someone guessing from one
+address cannot lock you out. If the overall limit is ever reached, restarting
+the server clears it.
+
+Connecting an app a second time does not disconnect the first connection. Use
+`npm run connections` (below) to see what is connected and remove what you no
+longer use.
+
+Apps that receive the approval through their own link scheme instead of a web
+address (Cursor does, with `cursor://`) are refused unless you name the scheme
+in `KK_APP_SCHEMES`. Claude and ChatGPT do not need this.
+
+### Behind a proxy
+
+The limits above, and the ones on registering and signing in, are counted per
+address, so the server has to see the real address of each caller. With a
+public URL it assumes one proxy in front (`KK_TRUST_PROXY=1`), which is right
+for a single tunnel or reverse proxy. Hosting platforms sometimes put two in
+front; this has not been checked for any of them. The proxy must set
+`X-Forwarded-For` itself rather than pass along whatever the caller sent; the
+usual ones do. Two things go wrong otherwise: if the number is too low, every
+caller looks like the proxy and shares one limit; if it is too high, a caller
+can pretend to be anyone. To check, look at the `from` address on the sign-in
+lines of the log: when you open the approval page it should be your own
+address, not the proxy's. If it is the proxy's, raise the number by one.
+
+Do not publish the container's port to the internet directly. The compose file
+binds it to `127.0.0.1`; with plain `docker run`, use `-p 127.0.0.1:8787:8787`.
 
 ### A fixed token instead
 
@@ -227,8 +263,8 @@ then run `npm run pack:ja` or restart the container. Your words stay attached:
 they are stored by dictionary entry number.
 
 The server writes one line per request to standard output: time, route,
-status, duration, and for tool calls the tool's name. It never logs what was
-sent or returned.
+status, duration, for tool calls the tool's name, and for sign-in routes the
+address the request came from. It never logs what was sent or returned.
 
 ## The tutor skill
 
@@ -255,7 +291,8 @@ makes behaviour steadier.
 | `KK_LANG` | `ja` | Language used when the tutor does not name one |
 | `KK_HOST`, `PORT` | `127.0.0.1`, `8787` | Where the HTTP server listens. The container sets `0.0.0.0` |
 | `KK_AUTO_PACK` | off | `1` builds the dictionary at startup if it is missing. The container sets it |
-| `KK_TRUST_PROXY` | `1` with a public URL, else `0` | How many proxies sit in front of the server |
+| `KK_APP_SCHEMES` | *(none)* | Link schemes of installed apps that may connect, comma-separated, like `cursor` |
+| `KK_TRUST_PROXY` | `1` with a public URL, else `0` | How many proxies sit in front of the server. See "Behind a proxy" |
 | `KK_LOG` | on | `0` turns the request log off |
 | `KK_FSRS_VERSION` | `FSRS-7` | Memory model version passed to ts-fsrs |
 

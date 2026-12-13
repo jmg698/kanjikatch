@@ -15,6 +15,8 @@ services:
       KK_PUBLIC_URL: ${KK_PUBLIC_URL:?set KK_PUBLIC_URL in .env}
       KK_PASSWORD: ${KK_PASSWORD:?set KK_PASSWORD in .env}
       KK_TOKEN: ${KK_TOKEN:-}
+      KK_APP_SCHEMES: ${KK_APP_SCHEMES:-}
+      KK_TRUST_PROXY: ${KK_TRUST_PROXY:-}
     volumes:
       - kanjikatch-data:/data
 

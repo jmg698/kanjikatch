@@ -54,9 +54,14 @@ let oauth: OwnerAuth | undefined;
 if (publicUrl) {
   if (password.length < MIN_PASSWORD_LENGTH) fail(`KK_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters.`);
   try {
-    oauth = new OwnerAuth({ dbPath: env.KK_AUTH_DB ?? join(config.dataDir, "auth.sqlite"), publicUrl: new URL(publicUrl), password });
+    oauth = new OwnerAuth({
+      dbPath: env.KK_AUTH_DB ?? join(config.dataDir, "auth.sqlite"),
+      publicUrl: new URL(publicUrl),
+      password,
+      appSchemes: (env.KK_APP_SCHEMES ?? "").split(",").filter((s) => s.trim()),
+    });
   } catch (err) {
-    fail(`KK_PUBLIC_URL: ${err instanceof Error ? err.message : String(err)}`);
+    fail(`Sign-in could not be set up (KK_PUBLIC_URL, KK_APP_SCHEMES): ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -64,7 +69,10 @@ const learner = await createLearner(config);
 const port = Number(env.PORT ?? 8787);
 const host = env.KK_HOST ?? "127.0.0.1";
 // A public HTTPS address means a proxy or tunnel is in front; count it unless told otherwise.
-const trustProxy = env.KK_TRUST_PROXY != null ? Number(env.KK_TRUST_PROXY) : publicUrl ? 1 : 0;
+const trustProxy = env.KK_TRUST_PROXY != null && env.KK_TRUST_PROXY !== "" ? Number(env.KK_TRUST_PROXY) : publicUrl ? 1 : 0;
+if (!Number.isInteger(trustProxy) || trustProxy < 0 || trustProxy > 10) {
+  fail(`KK_TRUST_PROXY must be a whole number: how many proxies sit in front of this server (got "${env.KK_TRUST_PROXY}").`);
+}
 
 const server = createHttpServer(learner, {
   oauth,
@@ -74,6 +82,11 @@ const server = createHttpServer(learner, {
   log: env.KK_LOG === "0" ? undefined : (line) => process.stdout.write(`${line}\n`),
 });
 
+server.on("error", (err: NodeJS.ErrnoException) => {
+  if (err.code === "EADDRINUSE") fail(`port ${port} on ${host} is already in use. Stop whatever has it, or set PORT to another one.`);
+  if (err.code === "EACCES") fail(`not allowed to listen on port ${port} on ${host}. Set PORT to one above 1024.`);
+  fail(`the server stopped: ${err.message}`);
+});
 server.listen(port, host, () => {
   const pack = learner.pack(config.lang);
   const ways = [oauth && "sign-in", token && "bearer token", allowNoAuth && "NO AUTH"].filter(Boolean).join(" + ");
