@@ -9,8 +9,11 @@
  * that are decisions: who may approve (whoever knows the owner's password),
  * what an app is shown as, and how long tokens live.
  *
- * Nothing secret is stored readable. Codes and tokens are random 256-bit
- * strings kept only as SHA-256 hashes.
+ * What lets someone in is not stored readable: codes and tokens are random
+ * 256-bit strings kept only as SHA-256 hashes, and the password is never
+ * written anywhere. The one exception is a client secret, for an app that
+ * registers with one: the SDK compares it as given, so it is kept as given.
+ * It identifies the app and opens nothing without an approval.
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
