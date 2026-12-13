@@ -37,7 +37,8 @@ after(() => servers.forEach((s) => s.close()));
 test("a short token is refused at startup", async () => {
   const { learner } = await makeLearner();
   assert.throws(() => createHttpServer(learner, { token: "short" }), /at least 24/);
-  assert.throws(() => createHttpServer(learner, {}), /at least 24/);
+  assert.throws(() => createHttpServer(learner, {}), /No way to sign in/);
+  assert.throws(() => createHttpServer(learner, { allowNoAuth: true, token: TOKEN }), /cannot be combined/);
 });
 
 test("requests without the right token get nothing", async () => {
@@ -48,7 +49,7 @@ test("requests without the right token get nothing", async () => {
       body: JSON.stringify(INIT),
     });
     assert.equal(res.status, 401, `authorization: ${authorization}`);
-    assert.equal(res.headers.get("www-authenticate"), "Bearer");
+    assert.match(res.headers.get("www-authenticate") ?? "", /^Bearer /);
   }
   assert.equal((await fetch(`${url}/healthz`)).status, 200);
   assert.equal((await fetch(`${url}/other`, { headers: { authorization: `Bearer ${TOKEN}` } })).status, 404);

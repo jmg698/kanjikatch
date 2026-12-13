@@ -89,7 +89,8 @@ Say in one line what you are about to keep, then save it.
   next time.
 
 When the learner refers to an earlier conversation, call `recall` and work from
-what it returns.
+what it returns. Long notes come back as their opening with a `cut` line; call
+`recall` again with that note's `note_id` before relying on the rest.
 
 ## Corrections
 

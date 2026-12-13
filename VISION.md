@@ -169,14 +169,14 @@ One Node process and one SQLite file. A backup is a file copy.
 | Client | How it connects | Auth |
 |---|---|---|
 | Claude Desktop, Claude Code | Local stdio | None needed |
-| claude.ai, Claude mobile | Public HTTPS (Anthropic's servers make the call) | Static bearer token |
-| ChatGPT | Public HTTPS | OAuth or none; no static token |
+| claude.ai, Claude mobile | Public HTTPS (Anthropic's servers make the call) | Sign-in (OAuth), or a fixed bearer token |
+| ChatGPT | Public HTTPS | Sign-in (OAuth) only |
 
-Supporting ChatGPT therefore needs a small OAuth server built into the engine.
-That is the first item after step 1. OpenAI's help centre currently lists
-custom MCP servers for Business, Enterprise and Edu plans on the web only;
-other guides say Plus and Pro can use them through developer mode. Check your
-own account before relying on it.
+Sign-in is a small OAuth server built into the engine, with one account: the
+owner approves each chat app by typing a password on a page the engine serves.
+OpenAI's help centre currently lists custom MCP servers for Business,
+Enterprise and Edu plans, on the web only. Check your own account before
+relying on ChatGPT.
 
 ## What happens to the current app
 
@@ -193,8 +193,9 @@ Nothing is deleted until the engine has replaced it.
 
 1. **Engine, Japanese pack and text tools.** No UI. Import existing data. Use
    it for a week. If the tutor does not call the tools reliably with the skill
-   installed, stop and rethink. *(built; the week of use has not happened yet)*
-2. **OAuth and the Deck** on FSRS, in chat and as a PWA.
+   installed, stop and rethink. *(built, with sign-in for chat apps and a
+   container to run it in; the week of use has not happened yet)*
+2. **The Deck** on FSRS, in chat and as a PWA.
 3. **Goals, coverage and map**, plus the throwaway second-language pack.
 4. **Reader**, with reading credit in shadow mode.
 5. **Audit:** calibration report, probes, placement chat, Anki and WaniKani

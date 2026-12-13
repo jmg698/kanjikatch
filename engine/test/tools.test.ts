@@ -93,6 +93,35 @@ test("a whole conversation: capture a screenshot, ask, save notes, come back, un
   assert.deepEqual(recaptured.new_words, [], "a removed word does not come back as new");
 });
 
+test("long notes are listed by their opening and read in full on request", async () => {
+  const { call } = await connect();
+  const cap = await call("capture", { text: "The cat sits on the mat.", source_name: "Page 1" });
+  const guide = `# Cats\n\n${"A cat is not a mat. ".repeat(300)}THE END`;
+  const logged = await call("log", { notes: [{ kind: "guide", title: "Cats", body: guide, items: ["cat"] }, { body: "Short one.", items: ["cat"] }] });
+  const id = logged.notes_saved[0].id;
+
+  const listed = (await call("recall", { query: "Cats" })).notes[0];
+  assert.equal(listed.body.length, 1201);
+  assert.match(listed.cut, new RegExp(`First 1200 of ${guide.length} characters.*note_id`));
+  const short = (await call("recall", { query: "Short one" })).notes[0];
+  assert.deepEqual([short.body, short.cut], ["Short one.", undefined]);
+  const attached = (await call("lookup", { query: "cat" })).results[0].notes.find((n: { id: number }) => n.id === id);
+  assert.ok(attached.cut);
+
+  const full = await call("recall", { note_id: id });
+  assert.equal(full.note.body, guide);
+  assert.deepEqual(full.note.about, ["cat"]);
+  assert.equal((await call("recall", { note_id: 999 })).note, "No note has that id.");
+  assert.equal((await call("recall", { capture_id: cap.capture_id })).capture.text, "The cat sits on the mat.");
+  assert.equal((await call("recall", { capture_id: 999 })).capture, "No capture has that id.");
+
+  // The worst case stays well inside what chat apps accept from one tool call.
+  const many = Array.from({ length: 20 }, (_, i) => ({ title: `Guide ${i}`, body: "x".repeat(12_000) }));
+  await call("log", { notes: many });
+  const everything = JSON.stringify(await call("recall", { limit: 25 }));
+  assert.ok(everything.length < 60_000, `recall returned ${everything.length} characters`);
+});
+
 test("bad input is refused by the schema, not stored", async () => {
   const { client, learner } = await connect();
   const res = await client.callTool({ name: "capture", arguments: { text: "" } });

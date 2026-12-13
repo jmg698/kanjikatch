@@ -160,10 +160,11 @@ export async function buildJaPack(input: BuildInput): Promise<Record<string, str
 
 async function download(url: string, dest: string): Promise<void> {
   if (existsSync(dest)) return;
-  process.stderr.write(`downloading ${url}\n`);
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+  // Written under another name first, so an interrupted download is never taken for a finished one.
+  writeFileSync(`${dest}.part`, Buffer.from(await res.arrayBuffer()));
+  renameSync(`${dest}.part`, dest);
 }
 
 /** Default location of the built pack. */
@@ -171,18 +172,28 @@ export function jaPackPath(dataDir: string): string {
   return join(dataDir, "packs", "ja.sqlite");
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dataDir = defaultDataDir();
+/** Downloads the source files (once, into `<dataDir>/cache`) and builds the pack. */
+export async function fetchAndBuildJaPack(dataDir: string, log: (line: string) => void = () => {}): Promise<Record<string, string>> {
   const cache = join(dataDir, "cache");
   mkdirSync(cache, { recursive: true });
   const paths = Object.fromEntries(
     Object.entries(SOURCES).map(([k, s]) => [k, join(cache, s.file)]),
   ) as Record<keyof typeof SOURCES, string>;
-  for (const [k, s] of Object.entries(SOURCES)) await download(s.url, paths[k as keyof typeof SOURCES]);
+  for (const [k, s] of Object.entries(SOURCES)) {
+    const dest = paths[k as keyof typeof SOURCES];
+    if (!existsSync(dest)) log(`downloading ${s.url}`);
+    await download(s.url, dest);
+  }
   const started = Date.now();
   const meta = await buildJaPack({ ...paths, out: jaPackPath(dataDir) });
-  process.stderr.write(
+  log(
     `built ${jaPackPath(dataDir)}: ${meta.entries} entries, ${meta.chars} kanji, JMdict ${meta.jmdict_date}, ` +
-      `${((Date.now() - started) / 1000).toFixed(1)}s\n${JA_ATTRIBUTION}\n`,
+      `${((Date.now() - started) / 1000).toFixed(1)}s`,
   );
+  return meta;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await fetchAndBuildJaPack(defaultDataDir(), (line) => process.stderr.write(`${line}\n`));
+  process.stderr.write(`${JA_ATTRIBUTION}\n`);
 }

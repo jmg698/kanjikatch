@@ -111,7 +111,8 @@ const MIGRATIONS: string[] = [
 export function openDb(path: string): Db {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec("PRAGMA foreign_keys = ON");
+  // The import and backup commands may run while the server has the file open.
+  db.exec("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
   if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
   migrate(db);
   return db;

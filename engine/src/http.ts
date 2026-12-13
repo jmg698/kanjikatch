@@ -1,46 +1,50 @@
 /**
- * MCP over Streamable HTTP, for claude.ai and the phone apps. Those clients
- * call from the vendor's servers, so this has to be reachable on a public
- * HTTPS address (a tunnel or a small VPS), and it has to be protected.
+ * MCP over Streamable HTTP, for claude.ai, ChatGPT and the phone apps. Those
+ * clients call from the vendor's servers, so this has to be reachable on a
+ * public HTTPS address, and it has to be protected.
  *
- * Auth here is a static bearer token, which Claude custom connectors accept.
- * ChatGPT accepts only OAuth or no auth; OAuth is the next thing to build.
+ * Two ways in, and either or both can be switched on:
+ *  - Sign-in (OAuth): the chat app sends the owner to an approval page here.
+ *    This is what ChatGPT needs and what Claude does by default. See auth.ts.
+ *  - A fixed bearer token, for clients that let you type a header.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, type Server } from "node:http";
+import express, { type NextFunction, type Request, type RequestHandler, type Response } from "express";
+import { InvalidTokenError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
+import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
+import { getOAuthProtectedResourceMetadataUrl, mcpAuthRouter } from "@modelcontextprotocol/sdk/server/auth/router.js";
+import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { type OwnerAuth, SCOPES, sendPage } from "./auth.ts";
 import type { Learner } from "./learner.ts";
 import { buildServer } from "./tools.ts";
 
 export const MIN_TOKEN_LENGTH = 24;
 
 export interface HttpOptions {
-  /** Shared secret the client sends as `Authorization: Bearer <token>`. */
+  /** Sign-in for chat apps. */
+  oauth?: OwnerAuth;
+  /** Shared secret a client sends as `Authorization: Bearer <token>`. */
   token?: string;
   /** Serve with no auth at all. Only for a machine nobody else can reach. */
   allowNoAuth?: boolean;
+  /** How many reverse proxies sit in front (Express "trust proxy"). */
+  trustProxy?: number;
+  /** One line per request: time, route, status, duration, and for MCP calls the method and tool. Never content. */
+  log?: (line: string) => void;
 }
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-function clientOf(req: IncomingMessage): string | null {
-  const ua = String(req.headers["user-agent"] ?? "").toLowerCase();
-  if (ua.includes("claude")) return "claude";
-  if (ua.includes("openai") || ua.includes("chatgpt")) return "chatgpt";
-  return null;
-}
-
-function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
-  res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
-}
+const LOGGED = new Set(["/mcp", "/authorize", "/consent", "/token", "/register", "/revoke"]);
 
 /**
  * With no token, the only thing between a web page and this server is the
  * browser. A page can reach a local port (directly, or by DNS rebinding), and
  * browsers label such requests with an Origin, so refuse any that is not local.
  */
-function foreignOrigin(req: IncomingMessage): boolean {
+function foreignOrigin(req: Request): boolean {
   const origin = req.headers.origin;
   if (!origin) return false;
   try {
@@ -50,22 +54,93 @@ function foreignOrigin(req: IncomingMessage): boolean {
   }
 }
 
-export function createHttpServer(learner: Learner, opts: HttpOptions): Server {
+/** Which chat app is calling: what it registered as when it signed in, else its user agent. */
+function clientOf(req: Request): string | null {
+  const app = (req as Request & { auth?: AuthInfo }).auth?.extra?.app;
+  const hint = `${typeof app === "string" ? app : ""} ${String(req.headers["user-agent"] ?? "")}`.toLowerCase();
+  if (hint.includes("claude")) return "claude";
+  if (hint.includes("chatgpt") || hint.includes("openai")) return "chatgpt";
+  return null;
+}
+
+export function createHttpApp(learner: Learner, opts: HttpOptions): express.Express {
+  const { oauth } = opts;
   const open = opts.allowNoAuth === true;
   const token = opts.token ?? "";
-  if (!open && token.length < MIN_TOKEN_LENGTH) {
-    throw new Error(`The bearer token must be at least ${MIN_TOKEN_LENGTH} characters.`);
-  }
-  const expected = digest(`Bearer ${token}`);
-  const authorized = (req: IncomingMessage) =>
-    open ? !foreignOrigin(req) : timingSafeEqual(digest(req.headers.authorization ?? ""), expected);
+  if (token && token.length < MIN_TOKEN_LENGTH) throw new Error(`The bearer token must be at least ${MIN_TOKEN_LENGTH} characters.`);
+  if (!open && !token && !oauth) throw new Error("No way to sign in is configured: set up sign-in, a bearer token, or both.");
+  // Otherwise a leftover "no protection" switch would quietly win over the sign-in next to it.
+  if (open && (token || oauth)) throw new Error("Running with no protection cannot be combined with sign-in or a bearer token.");
+  const expected = token ? digest(token) : null;
 
-  return createServer(async (req, res) => {
-    const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    if (path === "/healthz") return send(res, 200, { ok: true });
-    if (path !== "/mcp") return send(res, 404, { error: "not found" });
-    if (!authorized(req)) return send(res, 401, { error: "unauthorized" }, open ? {} : { "www-authenticate": "Bearer" });
-    if (req.method !== "POST") return send(res, 405, { error: "method not allowed" }, { allow: "POST" });
+  const app = express();
+  app.disable("x-powered-by");
+  if (opts.trustProxy) app.set("trust proxy", opts.trustProxy);
+
+  if (opts.log) {
+    const log = opts.log;
+    app.use((req, res, next) => {
+      const started = Date.now();
+      const path = req.path; // read now: routers rewrite it while they handle the request
+      if (!LOGGED.has(path)) return next();
+      res.on("finish", () => {
+        const body = path === "/mcp" ? (req.body as { method?: unknown; params?: { name?: unknown } } | undefined) : undefined;
+        const rpc = [body?.method, body?.method === "tools/call" ? body.params?.name : null].filter((x) => typeof x === "string");
+        log([new Date(started).toISOString(), req.method, path, res.statusCode, `${Date.now() - started}ms`, ...rpc, clientOf(req) ?? ""].join(" ").trim());
+      });
+      next();
+    });
+  }
+
+  app.get("/healthz", (_req, res) => void res.json({ ok: true }));
+  app.get("/", (_req, res) => void res.type("text/plain").send("KanjiKatch is running. Chat apps connect to /mcp on this address.\n"));
+
+  if (oauth) {
+    app.use(
+      mcpAuthRouter({
+        provider: oauth,
+        issuerUrl: oauth.issuer,
+        resourceServerUrl: oauth.resource,
+        scopesSupported: SCOPES,
+        resourceName: "KanjiKatch",
+        // An app that registered with a secret keeps working for as long as its connection does.
+        clientRegistrationOptions: { clientSecretExpirySeconds: 0 },
+      }),
+    );
+    // The SDK serves the resource metadata under the endpoint's own path; some clients ask at the root.
+    app.get("/.well-known/oauth-protected-resource", (_req, res) => {
+      res.set("Access-Control-Allow-Origin", "*").json({
+        resource: oauth.resource.href,
+        authorization_servers: [oauth.issuer.href],
+        scopes_supported: SCOPES,
+        resource_name: "KanjiKatch",
+      });
+    });
+    app.post("/consent", express.urlencoded({ extended: false, limit: "8kb" }), (req, res) => {
+      const decision = oauth.decide((req.body ?? {}) as Record<string, unknown>);
+      if ("redirect" in decision) return res.set("Cache-Control", "no-store").redirect(302, decision.redirect);
+      sendPage(res, decision.status, decision.html);
+    });
+  }
+
+  const bearer = requireBearerAuth({
+    verifier: {
+      async verifyAccessToken(presented: string): Promise<AuthInfo> {
+        if (expected && timingSafeEqual(digest(presented), expected)) {
+          return { token: presented, clientId: "bearer-token", scopes: SCOPES, expiresAt: Math.floor(Date.now() / 1000) + 3600 };
+        }
+        if (oauth) return oauth.verifyAccessToken(presented);
+        throw new InvalidTokenError("Invalid token");
+      },
+    },
+    // Tells a chat app where to start signing in.
+    resourceMetadataUrl: oauth ? getOAuthProtectedResourceMetadataUrl(oauth.resource) : undefined,
+  });
+  const guard: RequestHandler = open
+    ? (req, res, next) => (foreignOrigin(req) ? void res.status(401).json({ error: "unauthorized" }) : next())
+    : bearer;
+
+  app.post("/mcp", guard, express.json({ limit: "4mb" }), async (req, res) => {
     // Stateless: every request gets its own protocol server over the shared learner.
     const server = buildServer(learner, { client: clientOf(req) });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
@@ -73,12 +148,25 @@ export function createHttpServer(learner: Learner, opts: HttpOptions): Server {
       void transport.close();
       void server.close();
     });
-    try {
-      await server.connect(transport);
-      await transport.handleRequest(req, res);
-    } catch (err) {
-      process.stderr.write(`kanjikatch: ${err instanceof Error ? err.stack : String(err)}\n`);
-      if (!res.headersSent) send(res, 500, { jsonrpc: "2.0", error: { code: -32603, message: "Internal error" }, id: null });
-    }
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
   });
+  app.all("/mcp", guard, (_req, res) => void res.status(405).set("Allow", "POST").json({ error: "method not allowed" }));
+
+  app.use((_req, res) => void res.status(404).json({ error: "not found" }));
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status = (err as { status?: number }).status;
+    if (res.headersSent) return;
+    if (status && status >= 400 && status < 500) {
+      // A body that is too large or is not JSON.
+      return void res.status(status).json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null });
+    }
+    process.stderr.write(`kanjikatch: ${err instanceof Error ? err.stack : String(err)}\n`);
+    res.status(500).json({ jsonrpc: "2.0", error: { code: -32603, message: "Internal error" }, id: null });
+  });
+  return app;
+}
+
+export function createHttpServer(learner: Learner, opts: HttpOptions): Server {
+  return createServer(createHttpApp(learner, opts));
 }

@@ -590,6 +590,22 @@ export class Learner {
   }
 
   /** Search what has been written down: notes, session summaries, captured texts. */
+  /** One note in full. */
+  note(id: number) {
+    const n = this.db.prepare("SELECT id, at, kind, title, body FROM notes WHERE id = ?").get(id) as
+      | { id: number; at: number; kind: string; title: string | null; body: string }
+      | undefined;
+    return n ? { ...n, items: this.noteItems(n.id) } : null;
+  }
+
+  /** One captured text in full. */
+  captureText(id: number) {
+    const c = this.db.prepare("SELECT id, at, name, origin, text FROM corpora WHERE id = ? AND kind = 'capture'").get(id) as
+      | { id: number; at: number; name: string | null; origin: string | null; text: string | null }
+      | undefined;
+    return c ?? null;
+  }
+
   recall(query: string | null, limit = 8) {
     const like = query?.trim() ? `%${escapeLike(query.trim())}%` : null;
     const notes = this.db

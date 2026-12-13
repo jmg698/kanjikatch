@@ -64,6 +64,19 @@ function byValue(a: AnalyzedItem, b: AnalyzedItem): number {
   return b.count - a.count || (a.ref.band ?? 99) - (b.ref.band ?? 99);
 }
 
+/**
+ * Lists of notes carry the start of each one. Chat apps cap how much a tool
+ * may return, and a few long study guides would crowd out everything else.
+ */
+const NOTE_PREVIEW = 1200;
+function preview(body: string) {
+  if (body.length <= NOTE_PREVIEW) return { body };
+  return {
+    body: `${body.slice(0, NOTE_PREVIEW)}…`,
+    cut: `First ${NOTE_PREVIEW} of ${body.length} characters. Call recall with note_id to read the rest.`,
+  };
+}
+
 function result(payload: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 1) }] };
 }
@@ -193,7 +206,7 @@ export function buildServer(learner: Learner, ctx: ServerContext = {}): McpServe
           learner: knowledgeText(d.knowledge),
           first_met: date(d.firstSeenAt) ?? undefined,
           met_in: d.sightings.length ? d.sightings.map((s) => ({ source: s.name ?? `capture ${s.id}`, date: date(s.at), sentence: s.example })) : undefined,
-          notes: d.notes.length ? d.notes.map((n) => ({ id: n.id, date: date(n.at), kind: n.kind, title: n.title, body: n.body })) : undefined,
+          notes: d.notes.length ? d.notes.map((n) => ({ id: n.id, date: date(n.at), kind: n.kind, title: n.title, ...preview(n.body) })) : undefined,
         })),
         characters: r.chars.map((c) => ({
           character: c.info.ref.label,
@@ -214,17 +227,28 @@ export function buildServer(learner: Learner, ctx: ServerContext = {}): McpServe
       title: "Search notes and past sessions",
       description:
         "Searches what has been written down: notes, session summaries and captured texts. With no query, returns " +
-        "the most recent of each. Use when the learner refers to something from an earlier conversation.",
+        "the most recent of each. Use when the learner refers to something from an earlier conversation. Pass " +
+        "note_id or capture_id to read one of them in full.",
       inputSchema: {
         query: z.string().max(100).optional().describe("Text to search for. Omit for the most recent."),
         limit: z.number().int().min(1).max(25).optional(),
+        note_id: z.number().int().optional().describe("Read this one note in full."),
+        capture_id: z.number().int().optional().describe("Read this one captured text in full."),
       },
       annotations: read,
     },
     async (args) => {
+      if (args.note_id != null || args.capture_id != null) {
+        const n = args.note_id != null ? learner.note(args.note_id) : undefined;
+        const c = args.capture_id != null ? learner.captureText(args.capture_id) : undefined;
+        return result({
+          note: n === undefined ? undefined : n ? { id: n.id, date: date(n.at), kind: n.kind, title: n.title, about: n.items, body: n.body } : "No note has that id.",
+          capture: c === undefined ? undefined : c ? { id: c.id, date: date(c.at), name: c.name, origin: c.origin, text: c.text } : "No capture has that id.",
+        });
+      }
       const r = learner.recall(args.query ?? null, args.limit ?? 8);
       return result({
-        notes: r.notes.map((n) => ({ id: n.id, date: date(n.at), kind: n.kind, title: n.title, about: n.items, body: n.body })),
+        notes: r.notes.map((n) => ({ id: n.id, date: date(n.at), kind: n.kind, title: n.title, about: n.items, ...preview(n.body) })),
         sessions: r.sessions.map((s) => ({ date: date(s.started_at), client: s.client, summary: s.summary })),
         captures: r.captures.map((c) => ({ id: c.id, date: date(c.at), name: c.name, origin: c.origin, items: c.items, excerpt: c.excerpt })),
       });

@@ -1,0 +1,22 @@
+# Runs the engine on this machine, listening on localhost only. Put a tunnel
+# or reverse proxy with HTTPS in front of it (see README, "Put it online").
+#
+#   cp .env.example .env   # then fill it in
+#   docker compose up -d --build
+name: kanjikatch
+
+services:
+  kanjikatch:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      KK_PUBLIC_URL: ${KK_PUBLIC_URL:?set KK_PUBLIC_URL in .env}
+      KK_PASSWORD: ${KK_PASSWORD:?set KK_PASSWORD in .env}
+      KK_TOKEN: ${KK_TOKEN:-}
+    volumes:
+      - kanjikatch-data:/data
+
+volumes:
+  kanjikatch-data:
