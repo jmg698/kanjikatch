@@ -25,7 +25,7 @@ KanjiKatch engine:  evidence ledger → memory model → scheduler, coverage, ma
 Deck, Reader, Map (in chat and as PWA)  Language pack (open reference data)
 ```
 
-It is open source, built for one learner per instance, and meant to be
+It is open source (MIT), built for one learner per instance, and meant to be
 self-hosted. It does not try to make money. The inference bill belongs to
 whichever AI subscription you already have.
 
@@ -214,8 +214,6 @@ Nothing is deleted until the engine has replaced it.
   renders in the mobile apps. The PWA is the phone path until tested.
 - **Name.** An any-language engine called KanjiKatch may want a neutral name,
   with KanjiKatch as the Japanese pack.
-- **Licence.** Not yet chosen. The dictionary data is CC BY-SA and stays
-  separate from the code.
 
 ## Prior art and evidence
 

@@ -2,6 +2,7 @@
   "name": "kanjikatch-engine",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Learner-model engine for KanjiKatch: an MCP server that keeps track of what you know.",
   "type": "module",
   "engines": {

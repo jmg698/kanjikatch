@@ -143,3 +143,9 @@ This app is designed for deployment on Vercel. Make sure to:
 
 1. Set all environment variables in Vercel dashboard
 2. Set up Clerk webhook endpoint: `https://your-domain.com/api/webhooks/clerk`
+
+## Licence
+
+The code is under the [MIT Licence](LICENSE). Dictionary data used by the
+engine is not part of this repository and has its own licence; see
+[engine/README.md](engine/README.md#dictionary-data).
