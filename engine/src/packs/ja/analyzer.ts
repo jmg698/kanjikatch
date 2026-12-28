@@ -84,16 +84,27 @@ function classify(surface: string, pos1: string, pos2: string): TokenClass {
 }
 
 export class JaAnalyzer {
-  private tokenizer: LinderaTokenizer;
+  private built?: LinderaTokenizer;
   private lexicon: JaLexicon;
 
   constructor(lexicon: JaLexicon) {
-    const lindera = require("lindera-wasm-unidic-nodejs");
-    const builder = new lindera.TokenizerBuilder();
-    builder.setDictionary("embedded://unidic");
-    builder.setMode("normal");
-    this.tokenizer = builder.build();
     this.lexicon = lexicon;
+  }
+
+  /**
+   * Built on first use: its dictionary takes about 600 MB. The import command
+   * only looks words up, and often runs beside a server that already holds a
+   * copy, on a machine with room for one.
+   */
+  get tokenizer(): LinderaTokenizer {
+    if (!this.built) {
+      const lindera = require("lindera-wasm-unidic-nodejs");
+      const builder = new lindera.TokenizerBuilder();
+      builder.setDictionary("embedded://unidic");
+      builder.setMode("normal");
+      this.built = builder.build() as LinderaTokenizer;
+    }
+    return this.built;
   }
 
   analyze(text: string): Token[] {

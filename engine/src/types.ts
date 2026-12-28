@@ -73,6 +73,8 @@ export interface LanguagePack {
   info: Record<string, string>;
   /** Skills that apply to an item kind, e.g. word -> ['meaning', 'reading']. */
   skills(kind: string): string[];
+  /** Loads whatever is slow or large to load, so that a server does it at startup and not in the first call. */
+  warm?(): void;
   /** Split text into tokens and resolve each against the lexicon. */
   analyze(text: string): Token[];
   /** Dictionary search by written form, reading or meaning. */

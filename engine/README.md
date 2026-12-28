@@ -115,37 +115,15 @@ first start it downloads the dictionary by itself. Put HTTPS in front with a
 tunnel (Cloudflare Tunnel, Tailscale Funnel) or a reverse proxy (Caddy, nginx)
 pointing at `http://127.0.0.1:8787`.
 
-On a container host (Fly.io, Railway, Render and the like), deploy the
-`Dockerfile` with a persistent disk mounted at `/data` and two secrets,
-`KK_PUBLIC_URL` and `KK_PASSWORD`. As an example, for Fly.io:
+On Fly.io, follow [`DEPLOY.md`](DEPLOY.md). It is written so that you can hand
+it to a chat agent ("follow engine/DEPLOY.md with me"); [`fly.toml`](fly.toml)
+is the configuration. It costs about $7 a month. The container has been built
+and run here under the same memory limit, but the deploy to Fly has not been
+done yet.
 
-```toml
-# fly.toml, next to the Dockerfile
-app = "your-app-name"
-primary_region = "nrt"
-
-[http_service]
-  internal_port = 8787
-  force_https = true
-
-[[vm]]
-  memory = "1gb"
-
-[mounts]
-  source = "kanjikatch_data"
-  destination = "/data"
-```
-
-```bash
-fly launch --no-deploy --copy-config
-fly volumes create kanjikatch_data --size 1
-fly secrets set KK_PUBLIC_URL=https://your-app-name.fly.dev KK_PASSWORD='a long passphrase'
-fly deploy
-```
-
-The container has been built and run here, including a first start on an empty
-disk and a restart. The Fly.io recipe above has not been run; treat it as a
-starting point.
+On any other container host, deploy the `Dockerfile` with 1 GB of memory, a
+persistent disk mounted at `/data`, exactly one instance, and two secrets,
+`KK_PUBLIC_URL` and `KK_PASSWORD`. Then read "Behind a proxy" below.
 
 Without Docker: `KK_PUBLIC_URL=... KK_PASSWORD=... npm start`.
 
@@ -206,8 +184,9 @@ in `KK_APP_SCHEMES`. Claude and ChatGPT do not need this.
 The limits above, and the ones on registering and signing in, are counted per
 address, so the server has to see the real address of each caller. With a
 public URL it assumes one proxy in front (`KK_TRUST_PROXY=1`), which is right
-for a single tunnel or reverse proxy. Hosting platforms sometimes put two in
-front; this has not been checked for any of them. The proxy must set
+for a single tunnel or reverse proxy. Hosting platforms can add more than one
+address: Fly.io adds the app's own after the caller's, so it needs `2`, which
+`fly.toml` sets. Others have not been checked. The proxy must set
 `X-Forwarded-For` itself rather than pass along whatever the caller sent; the
 usual ones do. Two things go wrong otherwise: if the number is too low, every
 caller looks like the proxy and shares one limit; if it is too high, a caller
@@ -343,6 +322,7 @@ src/packs/ja/        Japanese: dictionary build, lookup, tokenizer
 src/bin/             entry points: http, stdio, import-legacy, connections, backup
 skill/SKILL.md       tutor behaviour
 Dockerfile           the container; docker-compose.yml runs it on one machine
+fly.toml, DEPLOY.md  running it on Fly.io
 ```
 
 ## Dictionary data

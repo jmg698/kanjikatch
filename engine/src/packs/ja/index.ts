@@ -16,6 +16,7 @@ export function createJaPack(path: string): LanguagePack {
       dictionary_date: lexicon.meta.jmdict_date ?? "?",
     },
     skills: (kind) => (kind === "grammar" ? ["meaning"] : ["meaning", "reading"]),
+    warm: () => void analyzer.tokenizer,
     analyze: (text) => analyzer.analyze(text),
     search: (query, limit) => lexicon.search(query, limit).map(toLexEntry),
     resolve: (label, reading) => analyzer.resolve(label, reading),

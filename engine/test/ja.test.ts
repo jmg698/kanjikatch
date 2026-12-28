@@ -4,7 +4,10 @@
  * checkout: the dictionary data is downloaded, not committed.
  */
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -61,4 +64,25 @@ test("Japanese: a transcribed page is captured as dictionary words", { skip }, a
 
   const english = await call("lookup", { query: "explanation" });
   assert.ok(english.results.some((r: { word: string }) => r.word === "説明"));
+});
+
+test("the import command does not load the tokenizer, so it fits beside a running server", { skip }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "kk-import-"));
+  try {
+    const file = join(dir, "export.json");
+    writeFileSync(file, JSON.stringify({ schemaVersion: 2, vocabulary: [{ id: "a", word: "説明", reading: "せつめい", meanings: ["explanation"] }] }));
+    // Report the process's peak memory as it exits.
+    const probe = 'process.on("exit", () => process.stderr.write("peak-mb=" + Math.round(process.resourceUsage().maxRSS / 1024)))';
+    const r = spawnSync(
+      process.execPath,
+      ["--disable-warning=ExperimentalWarning", "--import", `data:text/javascript,${encodeURIComponent(probe)}`, "src/bin/import-legacy.ts", file],
+      { env: { ...process.env, KK_DATA_DIR: dataDir(), KK_DB: join(dir, "learner.sqlite") }, encoding: "utf8" },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /words: {7}1 \(1 matched to the dictionary\)/);
+    const peak = Number(/peak-mb=(\d+)/.exec(r.stderr)?.[1]);
+    assert.ok(peak > 0 && peak < 350, `the import used ${peak} MB`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -66,6 +66,7 @@ if (publicUrl) {
 }
 
 const learner = await createLearner(config);
+learner.pack(config.lang)?.warm?.();
 const port = Number(env.PORT ?? 8787);
 const host = env.KK_HOST ?? "127.0.0.1";
 // A public HTTPS address means a proxy or tunnel is in front; count it unless told otherwise.

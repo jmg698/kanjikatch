@@ -11,4 +11,5 @@ const learner = await createLearner(config);
 if (!learner.pack(config.lang)) {
   process.stderr.write(`kanjikatch: no language pack for '${config.lang}'. Run: npm run pack:${config.lang}\n`);
 }
+learner.pack(config.lang)?.warm?.();
 await buildServer(learner).connect(new StdioServerTransport());
