@@ -1,5 +1,10 @@
 # KanjiKatch - Japanese Learning App
 
+> **Where this is going:** KanjiKatch is being rebuilt as an open-source learner
+> record that a chat tutor (Claude, ChatGPT) reaches over MCP. The design is in
+> [VISION.md](VISION.md) and the first step is in [engine/](engine/README.md).
+> The rest of this README describes the original web app, which still works.
+
 A mobile-friendly web app for Japanese learners. Photograph handwritten notes or printed learning material, AI extracts kanji/vocabulary/sentences, stores in personal knowledge base, and generates review exercises.
 
 ## Tech Stack
@@ -138,3 +143,9 @@ This app is designed for deployment on Vercel. Make sure to:
 
 1. Set all environment variables in Vercel dashboard
 2. Set up Clerk webhook endpoint: `https://your-domain.com/api/webhooks/clerk`
+
+## Licence
+
+The code is under the [MIT Licence](LICENSE). Dictionary data used by the
+engine is not part of this repository and has its own licence; see
+[engine/README.md](engine/README.md#dictionary-data).

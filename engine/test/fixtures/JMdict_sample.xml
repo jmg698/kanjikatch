@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- JMdict created: 2026-01-02 -->
+<JMdict>
+<entry>
+<ent_seq>1470910</ent_seq>
+<k_ele>
+<keb>把握</keb>
+<ke_pri>news1</ke_pri>
+<ke_pri>nf13</ke_pri>
+</k_ele>
+<r_ele>
+<reb>はあく</reb>
+<re_pri>news1</re_pri>
+<re_pri>nf13</re_pri>
+</r_ele>
+<sense>
+<pos>&n;</pos>
+<pos>&vs;</pos>
+<gloss>grasp (of the situation, meaning, etc.)</gloss>
+<gloss>understanding</gloss>
+</sense>
+<sense>
+<gloss>R&amp;D &lt;test&gt;</gloss>
+</sense>
+</entry>
+<entry>
+<ent_seq>1000420</ent_seq>
+<k_ele>
+<keb>彼の</keb>
+<ke_inf>&rK;</ke_inf>
+</k_ele>
+<r_ele>
+<reb>あの</reb>
+<re_pri>ichi1</re_pri>
+</r_ele>
+<sense>
+<pos>&adj-pn;</pos>
+<misc>&uk;</misc>
+<gloss>that</gloss>
+</sense>
+</entry>
+</JMdict>
